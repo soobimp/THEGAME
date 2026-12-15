@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restore the Colors</title>
+<meta name="description" content="A two-player game about restoring the colors of faded paintings together.">
+
+<!-- Fonts (remove these 3 lines to work fully offline; the fallbacks below will be used) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+
+<style>
+  /* ============ 1. TOKENS: colors sampled from the game screenshots ============ */
+  :root {
+    --navy:  #3A4C78;   /* page background (menu border) */
+    --slate: #4C5070;   /* pixel outlines */
+    --mint:  #E6FFFC;   /* window background (menu panel) */
+    --teal:  #B6DDE0;   /* floor strip */
+    --maroon:#4A0A0A;   /* title color */
+    --ink:   #2F2F45;   /* body text */
+
+    --yellow:#F9DE5B;   /* striped buttons */
+    --yellow-dk:#C9A92A;
+    --pink:  #F9C9C9;   /* reset-progress button */
+    --pink-dk:#DFA3A3;
+
+    --grass: #AFC379;
+    --salmon:#E5A593;   /* warm star */
+    --purple:#7B78BD;   /* cool star */
+
+    --card-1:#F6D9CC;   /* peach  */
+    --card-2:#D9D7F2;   /* lilac  */
+    --card-3:#CFE4F6;   /* sky    */
+    --card-4:#F4F0C0;   /* cream  */
+
+    --px: 6px;          /* thickness of the pixel border */
+    --display: "Pixelify Sans", "Courier New", monospace;
+    --body: "Gaegu", "Comic Sans MS", "Trebuchet MS", sans-serif;
+  }
+
+  /* ============ 2. BASE ============ */
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--navy);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 1.45rem;
+    line-height: 1.35;
+    padding: 3.5rem 0;
+  }
+  h1, h2, h3, .btn, .counter { font-family: var(--display); }
+  h2 { font-size: clamp(1.8rem, 4vw, 2.4rem); color: var(--maroon); text-align: center; margin-bottom: 2rem; }
+  h3 { font-size: 1.5rem; margin-bottom: .5rem; color: var(--maroon); }
+  p { max-width: 52ch; }
+  a:focus-visible, button:focus-visible { outline: 4px dashed var(--maroon); outline-offset: 4px; }
+
+  /* The notched pixel border: four offset shadows leave the corners empty */
+  .pixel {
+    box-shadow:
+      0 calc(var(--px) * -1) 0 0 var(--slate),
+      0 var(--px) 0 0 var(--slate),
+      calc(var(--px) * -1) 0 0 0 var(--slate),
+      var(--px) 0 0 0 var(--slate);
+  }
+
+  .sprite { display: inline-block; line-height: 0; }
+  .sprite svg { display: block; shape-rendering: crispEdges; }
+
+  /* ============ 3. THE WINDOW (like the level-select menu) ============ */
+  .window {
+    background: var(--mint);
+    width: min(1040px, calc(100% - 3rem));
+    margin-inline: auto;
+    padding: 3rem 2.5rem 0;
+    overflow: hidden;
+  }
+  section { padding-bottom: 4rem; }
+
+  /* ============ 4. HERO ============ */
+  .hero { text-align: center; }
+  .hero h1 {
+    font-size: clamp(2.2rem, 6.4vw, 4.2rem);
+    font-weight: 700;
+    color: var(--maroon);
+    text-transform: uppercase;
+    line-height: 1.05;
+    display: flex; align-items: center; justify-content: center; gap: 1rem; flex-wrap: wrap;
+  }
+  .hero .sub { margin: 1rem auto 1.8rem; font-size: 1.7rem; }
+
+  .btn {
+    display: inline-block; text-decoration: none; color: var(--ink); cursor: pointer;
+    font-weight: 700; font-size: 1.25rem; text-transform: uppercase;
+    padding: .7rem 2.2rem; border: 0; border-radius: 14px;
+    background: repeating-linear-gradient(135deg, #FADF63 0 10px, #F5D03A 10px 20px);
+    box-shadow: 0 5px 0 var(--yellow-dk);
+    transition: transform .1s steps(2), box-shadow .1s steps(2);
+  }
+  .btn:hover  { transform: translateY(-2px); box-shadow: 0 7px 0 var(--yellow-dk); }
+  .btn:active { transform: translateY(4px);  box-shadow: 0 1px 0 var(--yellow-dk); }
+  .btn.pink { background: var(--pink); box-shadow: 0 5px 0 var(--pink-dk); }
+  .btn.pink:hover  { box-shadow: 0 7px 0 var(--pink-dk); }
+  .btn.pink:active { box-shadow: 0 1px 0 var(--pink-dk); }
+  .btn.big { font-size: 1.6rem; padding: .9rem 3rem; }
+
+  /* ---- Mini playable demo ---- */
+  .demo { margin: 3rem auto 0; max-width: 720px; }
+  .counter { text-align: center; font-weight: 700; color: var(--maroon); margin-bottom: 1rem; min-height: 3.2rem; font-size: 1.1rem; }
+  .counter b { display: block; font-size: 1.3rem; }
+  .field {
+    position: relative; height: 340px; background-color: var(--grass);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' shape-rendering='crispEdges'%3E%3Crect x='6' y='6' width='3' height='3' fill='%23C9D99A'/%3E%3Crect x='12' y='6' width='3' height='3' fill='%23C9D99A'/%3E%3Crect x='9' y='9' width='3' height='3' fill='%23C9D99A'/%3E%3C/svg%3E");
+    border: var(--px) solid #D9A99B;   /* salmon fence, like the level border */
+  }
+  .star {
+    position: absolute; background: none; border: 0; padding: 0; cursor: pointer;
+    transition: transform .3s steps(4), opacity .3s steps(4);
+    animation: bob 1.6s steps(2) infinite;
+  }
+  .star:hover { transform: scale(1.12); }
+  .star.got { transform: scale(0); opacity: 0; pointer-events: none; }
+  .star:nth-child(even) { animation-delay: .4s; }
+  .hero-ghost { position: absolute; top: 50%; transform: translateY(-50%); animation: bob 1.8s steps(2) infinite; }
+  .hero-ghost.l { left: 36%; }
+  .hero-ghost.r { right: 36%; animation-delay: .5s; }
+  .hint { margin: 1.4rem auto 0; text-align: center; }
+  @keyframes bob { 50% { margin-top: -5px; } }
+
+  /* ============ 5. INTRO CARDS ============ */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.2rem; }
+  .card { padding: 1.6rem 1.8rem 1.8rem; margin: 6px; }
+  .card.c1 { background: var(--card-1); }
+  .card.c2 { background: var(--card-2); }
+  .card.c3 { background: var(--card-3); }
+  .card.c4 { background: var(--card-4); }
+  .card .head { display: flex; align-items: center; gap: .9rem; margin-bottom: .4rem; }
+  .card .head h3 { margin: 0; }
+  .card ul { padding-left: 1.2rem; }
+  .card li + li { margin-top: .3rem; }
+
+  .keys { display: grid; gap: .8rem; }
+  .keyrow { display: flex; align-items: center; gap: .9rem; }
+  kbd {
+    font-family: var(--display); font-weight: 700; font-size: 1rem; background: #fff;
+    border: 3px solid var(--slate); border-bottom-width: 6px; border-radius: 6px; padding: 0 .5rem;
+  }
+
+
+  /* ---- Embedded game ---- */
+  .embed { position: relative; aspect-ratio: 16 / 9; width: min(860px, 100%); margin: 6px auto 0; background: var(--navy); }
+  .embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+  .embed-start { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1.2rem; }
+  .embed-start .btn { flex-basis: 100%; max-width: 20rem; margin: 0 auto; }
+
+  /* ============ 6. PLAY + TEAM ============ */
+  .play { text-align: center; }
+  .play .btn { margin-top: 1.2rem; }
+  .team ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2rem 2.4rem; }
+  .team li { display: flex; align-items: center; gap: .7rem; }
+
+  /* The teal floor strip from the menu screenshot */
+  .floor { background: var(--teal); text-align: center; padding: 1.6rem 1rem; margin: 0 -2.5rem; font-size: 1.2rem; }
+
+  /* ============ 7. MOBILE ============ */
+  @media (max-width: 760px) {
+    body { padding: 2rem 0; font-size: 1.3rem; }
+    .window { padding: 2rem 1.2rem 0; }
+    .grid { grid-template-columns: 1fr; }
+    .floor { margin: 0 -1.2rem; }
+    .field { height: 300px; }
+    .hero-ghost.l { left: 28%; } .hero-ghost.r { right: 28%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+
+<body>
+<div class="window pixel">
+
+  <!-- ===== 2. HERO ===== -->
+  <header class="hero section" style="padding-bottom:4rem">
+    <h1>
+      <span class="sprite" data-sprite="sparkle" data-scale="4" aria-hidden="true"></span>
+      Restore the Colors
+      <span class="sprite" data-sprite="sparkle" data-scale="4" aria-hidden="true"></span>
+    </h1>
+    <p class="sub" style="margin-inline:auto">A two-player game about restoring the colors of faded paintings together.</p>
+
+    <!-- Block 4 of your spec: the Play button. Replace the link with your real game URL. -->
+    <a class="btn big" href="https://soobimp.github.io/RESTORETHECOLOR/" target="_blank" rel="noopener">Play Now</a>
+
+    <!-- Mini demo: click the stars to see the rule "you can only collect your own colors" -->
+    <div class="demo">
+      <div class="counter" aria-live="polite">
+        <b id="msg">Collect everything!  Left: 4</b>
+        <span id="scores">P1: 0  P2: 0</span>
+      </div>
+
+      <div class="field pixel" id="field">
+        <!-- P1 warm stars (left) -->
+        <button class="star" data-owner="1" style="left:10%;top:12%" aria-label="Warm star for Player 1"><span class="sprite" data-sprite="warmStar" data-scale="7"></span></button>
+        <button class="star" data-owner="1" style="left:10%;bottom:12%" aria-label="Warm star for Player 1"><span class="sprite" data-sprite="warmStar" data-scale="7"></span></button>
+        <!-- P2 cool stars (right) -->
+        <button class="star" data-owner="2" style="right:10%;top:12%" aria-label="Cool star for Player 2"><span class="sprite" data-sprite="coolStar" data-scale="7"></span></button>
+        <button class="star" data-owner="2" style="right:10%;bottom:12%" aria-label="Cool star for Player 2"><span class="sprite" data-sprite="coolStar" data-scale="7"></span></button>
+
+        <span class="hero-ghost l sprite" data-sprite="p1" data-scale="7" aria-hidden="true"></span>
+        <span class="hero-ghost r sprite" data-sprite="p2" data-scale="7" aria-hidden="true"></span>
+      </div>
+      <p class="hint" style="margin-inline:auto">
+        <span id="hint">Click a salmon star to play as Player 1, or a purple star to play as Player 2.</span>
+        <button class="btn pink" id="reset" style="display:none;margin-top:.8rem;font-size:1rem;padding:.5rem 1.5rem">Reset</button>
+      </p>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===== 3. GAME INTRODUCTION ===== -->
+    <section>
+      <h2>About the Game</h2>
+      <div class="grid">
+
+        <article class="card c1 pixel">
+          <div class="head"><span class="sprite" data-sprite="warmStar" data-scale="3" aria-hidden="true"></span><h3>Design Concept</h3></div>
+          <p>Two players enter the game by restoring the faded colors of the paintings, where one restores its warm colors and the other restores its cool colors by collecting missing pigments and working together to bring the artwork back to life.</p>
+        </article>
+
+        <article class="card c2 pixel">
+          <div class="head"><span class="sprite" data-sprite="coolStar" data-scale="3" aria-hidden="true"></span><h3>Gameplay</h3></div>
+          <p>Players explore the environment, collect scattered pigments, and gradually restore the colors of the painting.</p>
+          <ul style="margin-top:.6rem">
+            <li><b>Player 1 – Warm Color Restorer:</b> collects red, orange and yellow pigments.</li>
+            <li><b>Player 2 – Cool Color Restorer:</b> collects blue, green and purple pigments.</li>
+          </ul>
+        </article>
+
+        <article class="card c3 pixel">
+          <div class="head"><span class="sprite" data-sprite="p1" data-scale="3" aria-hidden="true"></span><h3>Rules</h3></div>
+          <ul>
+            <li>You can only collect your own colors.</li>
+            <li>Both players must collect their required pigments. Neither can complete the painting alone.</li>
+            <li>Both players activate the final restoration point together.</li>
+            <li>Both players must stand in the exit at the same time to move on.</li>
+          </ul>
+        </article>
+
+        <article class="card c4 pixel">
+          <div class="head"><span class="sprite" data-sprite="p2" data-scale="3" aria-hidden="true"></span><h3>Controls</h3></div>
+          <div class="keys">
+            <div class="keyrow"><span class="sprite" data-sprite="p1" data-scale="3" aria-hidden="true"></span><span>Player 1: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span></div>
+            <div class="keyrow"><span class="sprite" data-sprite="p2" data-scale="3" aria-hidden="true"></span><span>Player 2: <kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd></span></div>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- ===== 4. PLAY BUTTON (second one, bottom of page) ===== -->
+    <section class="play">
+      <h2>Ready to paint?</h2>
+
+      <!-- Game embed: loads only when clicked, so the page stays fast -->
+      <div class="embed pixel" id="embed">
+        <div class="embed-start">
+          <span class="sprite" data-sprite="p1" data-scale="6" aria-hidden="true"></span>
+          <span class="sprite" data-sprite="p2" data-scale="6" aria-hidden="true"></span>
+          <button class="btn" id="loadGame">Load the game here</button>
+        </div>
+      </div>
+      <p class="hint" style="margin-inline:auto;margin-top:1.2rem">Click inside the game once so your keyboard works. Two players share one keyboard.</p>
+
+      <a class="btn big pink" href="https://soobimp.github.io/RESTORETHECOLOR/" target="_blank" rel="noopener">Play Now (new tab)</a>
+    </section>
+
+    <!-- ===== 5. DEVELOPMENT TEAM ===== -->
+    <section class="team">
+      <h2>Development Team</h2>
+      <ul>
+        <!-- One line per member. Copy a <li> for each person. -->
+        <li><span class="sprite" data-sprite="p1" data-scale="3" aria-hidden="true"></span>Sophia Louise Rebanal (Student ID: 114123109)</li>
+        <li><span class="sprite" data-sprite="p2" data-scale="3" aria-hidden="true"></span>Erika Reine Arellano (Student ID: 114123117)</li>
+      </ul>
+    </section>
+  </main>
+
+  <div class="floor">Made with pigments and teamwork.</div>
+</div>
+
+<script>
+  /* ============ PIXEL SPRITES ============
+     Each sprite is a grid of letters. "." = empty, other letters map to colors.
+     Edit a letter and the sprite changes! */
+  const SPRITES = {
+    p1: { pal: { o:'#4C5070', b:'#F1EDB5', e:'#4C5070', k:'#F4B8B8' }, map: [
+      "..oooooo..",
+      ".obbbbbbo.",
+      "obbbbbbbbo",
+      "obbbbbbbbo",
+      "obebbbbebo",
+      "obbbbbbbbo",
+      "okkbbbbkko",
+      "obbbbbbbbo",
+      ".obbbbbbo.",
+      "..oo..oo.."
+    ]},
+    p2: { pal: { o:'#4C5070', b:'#E4F0FB', e:'#4C5070', k:'#F4B8B8', h:'#7DB4EA' }, map: [
+      "..oooooo..",
+      ".obbbbbbo.",
+      "hbbbbbbbbh",
+      "obbbbbbbbo",
+      "obebbbbebo",
+      "obbbbbbbbo",
+      "okkbbbbkko",
+      "obbbbbbbbo",
+      "obbobbobbo",
+      "obo.oo.obo"
+    ]},
+    warmStar: { pal: { o:'#C9827A', b:'#E5A593', h:'#F2CDA3' }, map: [
+      ".....o.....",
+      "....obo....",
+      "....obo....",
+      "...obbbo...",
+      "ooobbhbbooo",
+      "obbbbbbbbbo",
+      "ooobbbbbooo",
+      "...obbbo...",
+      "....obo....",
+      "....obo....",
+      ".....o....."
+    ]},
+    coolStar: { pal: { o:'#5E5A9E', b:'#7B78BD', h:'#9C9AD6' }, map: [
+      ".....o.....",
+      "....obo....",
+      "...obbbo...",
+      "ooobbhbbooo",
+      ".obbbbbbbo.",
+      "..obbbbbo..",
+      "..obbbbbo..",
+      ".obbo.obbo.",
+      ".oo.....oo."
+    ]},
+    sparkle: { pal: { o:'#4A0A0A', b:'#E5A593' }, map: [
+      "...o...",
+      "..obo..",
+      "..obo..",
+      "ooobooo",
+      "obbbbbo",
+      "ooobooo",
+      "..obo..",
+      "..obo..",
+      "...o..."
+    ]}
+  };
+
+  function drawSprite(el) {
+    const s = SPRITES[el.dataset.sprite];
+    const scale = +el.dataset.scale || 4;
+    const h = s.map.length, w = s.map[0].length;
+    let rects = '';
+    s.map.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch !== '.') rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${s.pal[ch]}"/>`;
+    }));
+    el.innerHTML = `<svg width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
+  }
+  document.querySelectorAll('[data-sprite]').forEach(drawSprite);
+
+  /* ============ MINI DEMO ============ */
+  const stars  = document.querySelectorAll('.star');
+  const msg    = document.getElementById('msg');
+  const scores = document.getElementById('scores');
+  const hint   = document.getElementById('hint');
+  const reset  = document.getElementById('reset');
+  const score  = { 1: 0, 2: 0 };
+
+  function update() {
+    const left = 4 - score[1] - score[2];
+    scores.textContent = `P1: ${score[1]}  P2: ${score[2]}`;
+    if (left > 0) {
+      msg.textContent = `Collect everything!  Left: ${left}`;
+    } else {
+      msg.textContent = 'Painting restored! Exit unlocked!';
+      hint.textContent = 'Now both players stand in the exit at the same time.';
+      reset.style.display = 'inline-block';
+    }
+  }
+
+  stars.forEach(star => star.addEventListener('click', () => {
+    star.classList.add('got');
+    score[star.dataset.owner]++;
+    update();
+  }));
+
+  reset.addEventListener('click', () => {
+    stars.forEach(s => s.classList.remove('got'));
+    score[1] = score[2] = 0;
+    hint.textContent = 'Click a salmon star to play as Player 1, or a purple star to play as Player 2.';
+    reset.style.display = 'none';
+    update();
+  });
+
+  /* ============ EMBEDDED GAME ============ */
+  document.getElementById('loadGame').addEventListener('click', () => {
+    const box = document.getElementById('embed');
+    box.innerHTML = '<iframe src="https://soobimp.github.io/RESTORETHECOLOR/" title="Restore the Colors game" allowfullscreen allow="fullscreen; gamepad; autoplay"></iframe>';
+    box.querySelector('iframe').focus();
+  });
+</script>
+</body>
+</html>
